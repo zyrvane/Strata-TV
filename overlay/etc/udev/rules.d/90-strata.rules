@@ -1,0 +1,2 @@
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_USAGE}=="filesystem", KERNEL!="loop*|zram*|sr*|dm-*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="strata-mount@%k.service"
+KERNEL=="uinput", MODE="0600"

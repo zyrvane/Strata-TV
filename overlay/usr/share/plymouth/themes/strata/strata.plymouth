@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Strata
+Description=@OSNAME@
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/strata
+ScriptFile=/usr/share/plymouth/themes/strata/strata.script

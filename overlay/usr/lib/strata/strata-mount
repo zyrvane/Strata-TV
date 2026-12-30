@@ -1,0 +1,17 @@
+#!/bin/bash
+# Подключает флешки и диски только для чтения: их можно вынимать в любой момент.
+dev=/dev/$2; eval "$(blkid -o export "$dev" | sed -n 's/^\(TYPE\|LABEL\|UUID\|PARTLABEL\)=\(.*\)$/\1="\2"/p' | tr -d '`$')"
+name=$(printf %s "${LABEL:-${UUID:-$2}}" | tr -cd '[:alnum:] ._-' | head -c 40); dir="/media/${name:-$2}"
+if [ "$1" = add ]; then
+  findmnt -n "$dev" >/dev/null && exit 0
+  case "$LABEL$PARTLABEL" in STRATA*|*EFI*) exit 0;; esac
+  mountpoint -q "$dir" && dir="$dir-$2"
+  case $TYPE in
+    vfat) o=ro,utf8,umask=022;; exfat) o=ro,umask=022;; ntfs) TYPE=ntfs3; o=ro,umask=022;; ext4|ext3) o=ro,noload;; btrfs|xfs|iso9660|udf) o=ro;; *) exit 0;;
+  esac
+  mkdir -p "$dir"; mount -t "$TYPE" -o "$o,nosuid,nodev,noexec" "$dev" "$dir" || { [ "$TYPE" = ntfs3 ] && mount -t ntfs-3g -o ro "$dev" "$dir"; } || { rmdir "$dir"; exit 1; }
+else
+  findmnt -rno TARGET "$dev" | while read -r t; do umount -l "$(printf '%b' "$t")"; done
+  find /media -mindepth 1 -maxdepth 1 -type d -empty -delete
+fi
+exit 0

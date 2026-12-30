@@ -1,0 +1,13 @@
+[Unit]
+Description=Strata: служебная консоль на COM-порту (только с параметром strata.debug)
+ConditionKernelCommandLine=strata.debug
+After=systemd-user-sessions.service
+[Service]
+ExecStart=/bin/bash -l
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/ttyS0
+Restart=always
+Environment=TERM=dumb
+[Install]
+WantedBy=multi-user.target

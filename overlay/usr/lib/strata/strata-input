@@ -1,0 +1,164 @@
+#!/usr/bin/python3
+"""Служба пульта: принимает все клавиатуры и USB-пульты, приводит кнопки к единому виду,
+переназначает их и умеет режим мыши (стрелки двигают курсор). Если служба упадёт, кнопки
+продолжат работать напрямую: захват устройств снимается ядром автоматически."""
+import glob, json, os, select, socket, time
+import evdev
+from evdev import ecodes as e, UInput
+
+MAP_FILE = '/var/lib/strata/keymap.json'
+SOCK, NAME = '/run/strata-input.sock', 'Strata virtual'
+BASE = {e.KEY_OK: e.KEY_ENTER, e.KEY_SELECT: e.KEY_ENTER, e.KEY_BACK: e.KEY_ESC, e.KEY_EXIT: e.KEY_ESC, e.KEY_MENU: e.KEY_F10,
+        e.KEY_COMPOSE: e.KEY_F10, e.KEY_CONTEXT_MENU: e.KEY_F10, e.KEY_INFO: e.KEY_F10}
+FUNCS = {'up': e.KEY_UP, 'down': e.KEY_DOWN, 'left': e.KEY_LEFT, 'right': e.KEY_RIGHT, 'ok': e.KEY_ENTER, 'back': e.KEY_ESC, 'menu': e.KEY_F10,
+         'home': e.KEY_HOMEPAGE, 'volup': e.KEY_VOLUMEUP, 'voldown': e.KEY_VOLUMEDOWN, 'mute': e.KEY_MUTE, 'power': e.KEY_POWER, 'play': e.KEY_PLAYPAUSE}
+SYSTEM = {e.KEY_HOMEPAGE: 'home', e.KEY_VOLUMEUP: 'volup', e.KEY_VOLUMEDOWN: 'voldown', e.KEY_MUTE: 'mute', e.KEY_POWER: 'power',
+          e.KEY_LEFTMETA: 'home', e.KEY_RIGHTMETA: 'home'}
+ARROWS = {e.KEY_UP: (0, -1), e.KEY_DOWN: (0, 1), e.KEY_LEFT: (-1, 0), e.KEY_RIGHT: (1, 0)}
+
+
+class Remote:
+    def __init__(self):
+        self.devs, self.held, self.last, self.start = {}, {}, {}, 0
+        self.is_mouse = self.is_learn = False
+        try:
+            with open(MAP_FILE) as f:
+                self.user = {int(k): v for k, v in json.load(f).items()}
+        except (OSError, ValueError):
+            self.user = {}
+        keys = [k for k in range(1, 249) if k != e.KEY_POWER]
+        self.kbd = UInput({e.EV_KEY: keys}, name=NAME + ' keyboard')
+        self.ptr = UInput({e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT], e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL]}, name=NAME + ' mouse')
+        if os.path.exists(SOCK):
+            os.unlink(SOCK)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK)
+        self.sock.bind(SOCK)
+        os.chmod(SOCK, 0o666)
+
+    def tell(self, msg):
+        for p in glob.glob('/run/user/*/strata.sock'):
+            try:
+                self.sock.sendto(msg.encode(), p)
+            except OSError:
+                pass
+
+    def scan(self):
+        for p in set(evdev.list_devices()) - set(d.path for d in self.devs.values()):
+            try:
+                d = evdev.InputDevice(p)
+                caps = d.capabilities()
+                k = set(caps.get(e.EV_KEY, []))
+                want = k & {e.KEY_ENTER, e.KEY_OK, e.KEY_SELECT, e.KEY_UP, e.KEY_HOMEPAGE, e.KEY_BACK, e.KEY_PLAYPAUSE, e.KEY_VOLUMEUP}
+                pointer = e.REL_X in caps.get(e.EV_REL, []) or e.BTN_LEFT in k
+                if want and not pointer and not d.name.startswith(NAME) and d.name not in ('Power Button', 'Sleep Button', 'Video Bus'):
+                    if d.active_keys():   # не захватываем с зажатой кнопкой, иначе она «залипнет»
+                        d.close()
+                        continue
+                    d.grab()
+                    self.devs[d.fd] = d
+                else:
+                    d.close()
+            except OSError:
+                pass
+
+    def event(self, d, ev):
+        if ev.type != e.EV_KEY or ev.value == 2:
+            return
+        src, down = ev.code, ev.value
+        if self.is_learn:
+            if down:
+                self.tell('remote ' + json.dumps({'code': src, 'key': str(e.KEY.get(src, src)), 'dev': d.name,
+                                                  'id': '%04x:%04x' % (d.info.vendor, d.info.product), 'func': self.user.get(src)}))
+            return
+        code = self.held.pop((d.fd, src), None) if not down else None
+        if code is None:
+            f = self.user.get(src)
+            code = FUNCS[f] if f in FUNCS else BASE.get(src, src)
+        if down:
+            self.held[(d.fd, src)] = code
+        if code in SYSTEM:
+            if down:
+                self.tell('key ' + SYSTEM[code])
+            return
+        if self.is_mouse:
+            if code in ARROWS:
+                if not down:
+                    self.last.pop(code, None)
+                elif code not in self.last:
+                    if not self.last:
+                        self.start = time.monotonic()
+                    self.last[code] = 1
+                return
+            if code == e.KEY_ENTER:
+                self.ptr.write(e.EV_KEY, e.BTN_LEFT, down)
+                self.ptr.syn()
+                return
+            if code in (e.KEY_CHANNELUP, e.KEY_CHANNELDOWN, e.KEY_PAGEUP, e.KEY_PAGEDOWN):
+                if down:
+                    self.ptr.write(e.EV_REL, e.REL_WHEEL, 3 if code in (e.KEY_CHANNELUP, e.KEY_PAGEUP) else -3)
+                    self.ptr.syn()
+                return
+        if code < 249:
+            self.kbd.write(e.EV_KEY, code, down)
+            self.kbd.syn()
+
+    def move(self):
+        speed = min(26, 4 + (time.monotonic() - self.start) * 24)
+        for code in list(self.last):
+            x, y = ARROWS[code]
+            if x:
+                self.ptr.write(e.EV_REL, e.REL_X, int(x * speed))
+            if y:
+                self.ptr.write(e.EV_REL, e.REL_Y, int(y * speed))
+        self.ptr.syn()
+
+    def command(self, msg):
+        cmd, _, arg = msg.partition(' ')
+        if cmd == 'mouse':
+            self.is_mouse = arg == '1'
+            self.last.clear()
+            if self.is_mouse:      # показать курсор
+                self.ptr.write(e.EV_REL, e.REL_X, 1)
+                self.ptr.syn()
+        elif cmd == 'learn':
+            self.is_learn = arg == '1'
+        elif cmd in ('map', 'reset'):
+            if cmd == 'reset':
+                self.user = {}
+            else:
+                code, func = arg.split()
+                self.user[int(code)] = func
+            os.makedirs(os.path.dirname(MAP_FILE), exist_ok=True)
+            with open(MAP_FILE, 'w') as f:
+                json.dump(self.user, f)
+
+    def loop(self):
+        nxt = 0
+        while True:
+            if time.monotonic() > nxt:
+                self.scan()
+                nxt = time.monotonic() + 1.5
+            r, _, _ = select.select(list(self.devs) + [self.sock], [], [], .016 if self.last else 1.5)
+            if self.last:
+                self.move()
+            for fd in r:
+                if fd is self.sock:
+                    self.command(self.sock.recv(1024).decode())
+                    continue
+                d = self.devs[fd]
+                try:
+                    for ev in d.read():
+                        self.event(d, ev)
+                except BlockingIOError:
+                    pass
+                except OSError:          # пульт отключили
+                    for k in [k for k in self.held if k[0] == fd]:
+                        c = self.held.pop(k)
+                        if c < 249:
+                            self.kbd.write(e.EV_KEY, c, 0)
+                            self.kbd.syn()
+                    self.last.clear()
+                    del self.devs[fd]
+
+
+Remote().loop()

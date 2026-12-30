@@ -1,0 +1,9 @@
+[Unit]
+Description=Strata: диск %I
+BindsTo=dev-%i.device
+After=dev-%i.device
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/strata/strata-mount add %I
+ExecStop=/usr/lib/strata/strata-mount remove %I

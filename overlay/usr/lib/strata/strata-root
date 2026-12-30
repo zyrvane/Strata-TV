@@ -1,0 +1,195 @@
+#!/usr/bin/python3
+"""Действия, которым нужны права администратора. Вызывается оболочкой через sudo."""
+import json, os, re, shutil, subprocess, sys, time
+
+SQ = '/cdrom/casper/filesystem.squashfs'
+
+
+def sh(*c, **k):
+    return subprocess.run(c, check=True, text=True, **k)
+
+
+def out(*c):
+    return subprocess.run(c, capture_output=True, text=True).stdout
+
+
+def say(pc, text):
+    print('@%d %s' % (pc, text), flush=True)
+
+
+def die(text):
+    print(text, flush=True)
+    sys.exit(1)
+
+
+def live_disk():
+    src = out('findmnt', '-no', 'SOURCE', '/cdrom').strip()
+    return (out('lsblk', '-no', 'PKNAME', src).strip().splitlines() or [''])[0] or os.path.basename(src)
+
+
+def disks():
+    data = json.loads(out('lsblk', '-Jbo', 'NAME,SIZE,TYPE,MODEL,TRAN,RO,LABEL,FSTYPE,MOUNTPOINTS'))['blockdevices']
+    live, root = live_disk(), out('findmnt', '-no', 'SOURCE', '/').strip()
+    res = []
+    for d in data:
+        if d['type'] != 'disk' or d['ro'] or d['name'].startswith(('loop', 'zram', 'ram', 'fd')) or d['name'] == live or '/dev/' + d['name'] in root:
+            continue
+        kids = d.get('children') or []
+        res.append({'dev': '/dev/' + d['name'], 'size': d['size'], 'model': (d['model'] or '').strip() or d['name'], 'usb': d['tran'] == 'usb',
+                    'win': any(k.get('fstype') == 'ntfs' for k in kids), 'parts': len(kids), 'small': d['size'] < 12 * 10**9})
+    return res
+
+
+def install(dev):
+    if not os.path.exists(SQ):
+        die('Установка возможна только при запуске с флешки')
+    d = next((x for x in disks() if x['dev'] == dev), None)
+    if not d:
+        die('Диск %s не найден' % dev)
+    if d['small']:
+        die('Нужен диск не меньше 12 ГБ')
+    efi = os.path.isdir('/sys/firmware/efi')
+    T = '/run/strata-target'
+    part = lambda n: dev + ('p' if dev[-1].isdigit() else '') + str(n)
+
+    def umount_all():
+        for m in ('dev/pts', 'dev', 'proc', 'sys/firmware/efi/efivars', 'sys', 'run', 'boot/efi', ''):
+            subprocess.run(['umount', '-R', '%s/%s' % (T, m)], capture_output=True)
+    try:
+        say(2, 'Готовлю диск')
+        umount_all()
+        for m in out('lsblk', '-nro', 'MOUNTPOINTS', dev).split():
+            subprocess.run(['umount', '-l', m], capture_output=True)
+        subprocess.run(['swapoff', '-a'])
+        sh('wipefs', '-af', dev, stdout=subprocess.DEVNULL)
+        sh('sgdisk', '-Z', dev, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        sh('sgdisk', '-n1:1M:+2M', '-t1:ef02', '-n2:0:+512M', '-t2:ef00', '-c2:STRATA-EFI', '-n3:0:0', '-t3:8304', '-c3:STRATA', dev, stdout=subprocess.DEVNULL)
+        subprocess.run(['partprobe', dev])
+        sh('udevadm', 'settle')
+        for _ in range(50):
+            if os.path.exists(part(3)):
+                break
+            time.sleep(.2)
+        say(5, 'Создаю разделы')
+        for n in (2, 3):
+            subprocess.run(['umount', '-l', part(n)], capture_output=True)
+        sh('mkfs.vfat', '-F32', '-n', 'STRATA-EFI', part(2), stdout=subprocess.DEVNULL)
+        sh('mkfs.ext4', '-qF', '-L', 'STRATA', part(3))
+        os.makedirs(T, exist_ok=True)
+        sh('mount', part(3), T)
+        say(8, 'Копирую систему')
+        p = subprocess.Popen(['unsquashfs', '-f', '-n', '-d', T, SQ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        total = int(open('/cdrom/casper/filesystem.size').read())
+        while p.poll() is None:
+            time.sleep(2)
+            st = os.statvfs(T)
+            say(8 + min(70, int((st.f_blocks - st.f_bfree) * st.f_frsize * 70 / total)), 'Копирую систему')
+        if p.returncode:
+            die('Не удалось скопировать систему: ' + p.stderr.read()[-300:])
+        say(80, 'Настраиваю систему')
+        os.makedirs(T + '/boot/efi', exist_ok=True)
+        sh('mount', part(2), T + '/boot/efi')
+        uuid = lambda n: out('blkid', '-s', 'UUID', '-o', 'value', part(n)).strip()
+        with open(T + '/etc/fstab', 'w') as f:
+            f.write('UUID=%s / ext4 defaults,noatime 0 1\nUUID=%s /boot/efi vfat umask=0077 0 1\n' % (uuid(3), uuid(2)))
+        open(T + '/etc/machine-id', 'w').close()
+        # переносим то, что уже настроено в пробном режиме: Wi-Fi, настройки, кнопки пульта
+        for src in ('/etc/NetworkManager/system-connections', '/home/strata/.config/strata', '/home/strata/.local/share/strata', '/var/lib/strata', '/var/lib/bluetooth'):
+            if os.path.isdir(src):
+                subprocess.run(['cp', '-a', '--', src + '/.', T + src + '/'] if os.path.isdir(T + src) else ['cp', '-a', '--', src, T + src])
+        subprocess.run(['cp', '-a', '/etc/localtime', T + '/etc/localtime'])
+        kernel = sorted(x for x in os.listdir('/usr/lib/modules'))[-1]
+        if not os.path.exists(T + '/boot/vmlinuz-' + kernel):
+            shutil.copy('/cdrom/casper/vmlinuz', T + '/boot/vmlinuz-' + kernel)
+        for m in ('dev', 'proc', 'sys', 'run'):
+            sh('mount', '--rbind', '/' + m, '%s/%s' % (T, m))
+            sh('mount', '--make-rslave', '%s/%s' % (T, m))
+        ch = lambda *c: sh('chroot', T, *c, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        with open(T + '/etc/initramfs-tools/conf.d/strata', 'w') as f:
+            f.write('RESUME=none\n')
+        say(84, 'Готовлю загрузку')
+        ch('update-initramfs', '-c', '-k', kernel)
+        say(93, 'Ставлю загрузчик')
+        ch('grub-install', '--target=i386-pc', dev)
+        # Загрузчик кладём и в стандартный путь EFI/BOOT: так запускается даже BIOS, который теряет записи
+        efi_args = ['grub-install', '--target=x86_64-efi', '--efi-directory=/boot/efi', '--uefi-secure-boot']
+        ch(*efi_args, '--bootloader-id=ubuntu', '--no-nvram')
+        ch(*efi_args, '--removable')
+        if efi:
+            subprocess.run(['efibootmgr', '-c', '-d', dev, '-p', '2', '-L', '@OSNAME@', '-l', r'\EFI\ubuntu\shimx64.efi'], capture_output=True)
+        ch('update-grub')
+        say(98, 'Завершаю')
+        subprocess.run(['sync'])
+    except subprocess.CalledProcessError as x:
+        err = (x.stderr or '').strip().splitlines()[-3:]
+        die('Ошибка на шаге «%s» (код %d)\n%s' % (' '.join(map(str, x.cmd[2:5] if x.cmd[0] == 'chroot' else x.cmd[:3])), x.returncode, '\n'.join(err)))
+    finally:
+        umount_all()
+    say(100, 'Готово')
+
+
+def update():
+    env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'}
+    say(5, 'Проверяю обновления')
+    if subprocess.run(['apt-get', 'update', '-qq'], env=env).returncode:
+        die('Нет связи с сервером обновлений')
+    say(25, 'Устанавливаю обновления')
+    if subprocess.run(['apt-get', '-y', '-qq', '-o', 'Dpkg::Options::=--force-confold', 'full-upgrade'], env=env, stdout=subprocess.DEVNULL).returncode:
+        die('Обновление не завершилось')
+    subprocess.run(['apt-get', 'clean'])
+    say(100, 'Готово')
+
+
+def android():
+    """Waydroid — Android в контейнере, с сервисами Google (образ GAPPS с ota.waydro.id). В ISO не входит, ставится по запросу."""
+    env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'}
+    if os.path.exists('/cdrom/casper'):
+        die('Сначала установите систему на диск')
+    say(3, 'Подключаю источник Waydroid')
+    if subprocess.run('curl -fsSL https://repo.waydro.id/waydroid.gpg -o /usr/share/keyrings/waydroid.gpg && '
+                      'echo "deb [signed-by=/usr/share/keyrings/waydroid.gpg] https://repo.waydro.id/ noble main" > /etc/apt/sources.list.d/waydroid.list',
+                      shell=True).returncode:
+        die('Нет связи с repo.waydro.id')
+    say(10, 'Устанавливаю Waydroid')
+    if subprocess.run('apt-get update -qq && apt-get install -y -qq waydroid', shell=True, env=env, stdout=subprocess.DEVNULL).returncode:
+        die('Не удалось установить Waydroid')
+    with open('/etc/modules-load.d/strata-android.conf', 'w') as f:
+        f.write('binder_linux\n')
+    subprocess.run(['modprobe', 'binder_linux', 'devices=binder,hwbinder,vndbinder'])
+    say(25, 'Скачиваю Android с сервисами Google (около 1,5 ГБ)')
+    p = subprocess.run(['waydroid', 'init', '-f', '-s', 'GAPPS'], capture_output=True, text=True)
+    if p.returncode:
+        die('Не удалось скачать Android: ' + (p.stderr or p.stdout).strip()[-300:])
+    say(90, 'Запускаю службу Android')
+    subprocess.run(['systemctl', 'enable', '--now', 'waydroid-container'])
+    say(100, 'Готово')
+
+
+def android_id():
+    """Номер устройства для google.com/android/uncertified (из базы сервисов Google внутри Android)."""
+    q = ('ANDROID_RUNTIME_ROOT=/apex/com.android.runtime ANDROID_DATA=/data ANDROID_TZDATA_ROOT=/apex/com.android.tzdata '
+         'ANDROID_I18N_ROOT=/apex/com.android.i18n sqlite3 /data/data/com.google.android.gsf/databases/gservices.db '
+         '"select value from main where name = \'android_id\';"\n')
+    p = subprocess.run(['waydroid', 'shell'], input=q, capture_output=True, text=True, timeout=30)
+    print((re.findall(r'\d{10,}', p.stdout) or [''])[0])
+
+a = sys.argv[1:]
+if a[:1] == ['disks']:
+    print(json.dumps(disks()))
+elif a[:1] == ['install'] and len(a) == 2 and re.fullmatch(r'/dev/[a-z0-9]+', a[1]):
+    install(a[1])
+elif a == ['update']:
+    update()
+elif a == ['android']:
+    android()
+elif a == ['android-id']:
+    android_id()
+elif a[:1] == ['timezone'] and len(a) == 2 and re.fullmatch(r'[A-Za-z_]+(/[A-Za-z_+-]+)+', a[1]) and os.path.exists('/usr/share/zoneinfo/' + a[1]):
+    if os.path.lexists('/etc/localtime'):
+        os.unlink('/etc/localtime')
+    os.symlink('/usr/share/zoneinfo/' + a[1], '/etc/localtime')
+    open('/etc/timezone', 'w').write(a[1] + '\n')
+elif a[:1] == ['power'] and a[1:] and a[1] in ('poweroff', 'reboot', 'suspend'):
+    sh('systemctl', a[1])
+else:
+    die('Неизвестная команда')

@@ -1,0 +1,17 @@
+Window.SetBackgroundTopColor(0.055, 0.058, 0.066);
+Window.SetBackgroundBottomColor(0.03, 0.032, 0.037);
+logo = Sprite(Image("logo.png"));
+logo.SetX(Window.GetWidth() / 2 - 320);
+logo.SetY(Window.GetHeight() / 2 - 200);
+dot = Image("dot.png");
+for (i = 0; i < 5; i++) {
+  d[i] = Sprite(dot);
+  d[i].SetX(Window.GetWidth() / 2 - 58 + i * 26);
+  d[i].SetY(Window.GetHeight() / 2 + 150);
+}
+t = 0;
+fun tick() {
+  t++;
+  for (i = 0; i < 5; i++) d[i].SetOpacity(0.2 + 0.8 * Math.Max(0, Math.Cos(t / 9 - i * 0.75)));
+}
+Plymouth.SetRefreshFunction(tick);

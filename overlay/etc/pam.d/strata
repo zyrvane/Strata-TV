@@ -1,0 +1,7 @@
+# Вход для оболочки Strata TV (служба strata-shell). Пароль не спрашивается, сеть не нужна.
+account  include  common-account
+session  required pam_loginuid.so
+session  required pam_env.so readenv=1
+session  required pam_env.so readenv=1 envfile=/etc/default/locale
+session  required pam_limits.so
+session  include  common-session

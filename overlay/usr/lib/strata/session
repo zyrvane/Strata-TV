@@ -1,0 +1,37 @@
+#!/bin/bash
+# Запуск графики. Если она не стартует, следующая попытка идёт в безопасном режиме (без GPU).
+export XDG_CURRENT_DESKTOP=Strata XDG_SESSION_TYPE=wayland MOZ_ENABLE_WAYLAND=1 GTK_A11Y=none
+export GDK_BACKEND=wayland GTK_THEME=Adwaita:dark LANG=ru_RU.UTF-8 PYTHONUNBUFFERED=1
+export XKB_DEFAULT_LAYOUT=us,ru XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle
+flag=$XDG_RUNTIME_DIR/strata-safe
+# simpledrm даёт card0 сразу, а драйвер видеокарты (renderD) появляется чуть позже — ждём его до 10 с
+for _ in $(seq 50); do compgen -G '/dev/dri/renderD*' >/dev/null && break; sleep .2; done
+# Аппаратная графика только с драйвером настоящей видеокарты. Без него (виртуальная машина, неизвестный
+# адаптер) Mesa рисует программно через llvmpipe, а это медленно и нестабильно — сразу берём безопасный режим.
+safe=1
+for d in /sys/class/drm/renderD*/device/driver; do
+  case $(basename "$(readlink -f "$d")") in i915|xe|amdgpu|radeon|nouveau) safe=0;; esac
+done
+[ -e "$flag" ] && safe=1
+grep -qw strata.safe /proc/cmdline && safe=1
+if [ $safe = 1 ]; then
+  export STRATA_SAFE=1 WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo WEBKIT_DISABLE_DMABUF_RENDERER=1
+fi
+echo "Strata: безопасный режим=$safe, видеокарты: $(echo /dev/dri/*)"
+start=$SECONDS
+# pam_systemd выдаёт сессии право CAP_WAKE_ALARM; с ним песочница браузера (bwrap) не запускается
+log=$XDG_RUNTIME_DIR/strata.log
+[ -f "$log" ] && mv -f "$log" "$log.old"
+setpriv --inh-caps=-all --ambient-caps=-all -- cage -s -- /usr/lib/strata/shell.py >"$log" 2>&1
+code=$?
+cat "$log" >&2
+if [ $((SECONDS - start)) -lt 25 ]; then
+  touch "$flag"
+  n=$(($(cat "$flag.n" 2>/dev/null || echo 0) + 1)); echo $n > "$flag.n"
+  if [ $n -ge 4 ]; then
+    { clear; echo; echo "  @OSNAME@: графика не запустилась. Сфотографируйте этот экран:"; echo
+      lspci -nnk | grep -A3 -E 'VGA|3D|Display'; ls /dev/dri; grep -v EGL "$log" | tail -20; } > /dev/tty1 2>&1
+    sleep 120
+  fi
+fi
+exit $code

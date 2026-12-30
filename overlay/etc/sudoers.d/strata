@@ -1,0 +1,1 @@
+strata ALL=(root) NOPASSWD: /usr/lib/strata/strata-root

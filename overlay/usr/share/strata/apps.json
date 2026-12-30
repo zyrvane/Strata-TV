@@ -1,0 +1,139 @@
+[
+ {
+  "id": "youtube",
+  "name": "YouTube",
+  "url": "https://www.youtube.com/tv",
+  "kind": "web",
+  "icon": "youtube",
+  "group": "google",
+  "tv": true,
+  "badge": "TV"
+ },
+ {
+  "id": "ytmusic",
+  "name": "YouTube Music",
+  "url": "https://music.youtube.com/",
+  "kind": "web",
+  "icon": "ytmusic",
+  "group": "google"
+ },
+ {
+  "id": "google",
+  "name": "Google",
+  "url": "https://www.google.com/",
+  "kind": "web",
+  "icon": "search",
+  "group": "google"
+ },
+ {
+  "id": "gmail",
+  "name": "Gmail",
+  "url": "https://mail.google.com/",
+  "kind": "web",
+  "icon": "mail",
+  "group": "google"
+ },
+ {
+  "id": "drive",
+  "name": "Google Диск",
+  "url": "https://drive.google.com/",
+  "kind": "web",
+  "icon": "drive",
+  "group": "google"
+ },
+ {
+  "id": "photos",
+  "name": "Google Фото",
+  "url": "https://photos.google.com/",
+  "kind": "web",
+  "icon": "photo",
+  "group": "google"
+ },
+ {
+  "id": "maps",
+  "name": "Google Карты",
+  "url": "https://www.google.com/maps",
+  "kind": "web",
+  "icon": "maps",
+  "group": "google"
+ },
+ {
+  "id": "translate",
+  "name": "Google Переводчик",
+  "url": "https://translate.google.com/",
+  "kind": "web",
+  "icon": "translate",
+  "group": "google"
+ },
+ {
+  "id": "news",
+  "name": "Google Новости",
+  "url": "https://news.google.com/",
+  "kind": "web",
+  "icon": "news",
+  "group": "google"
+ },
+ {
+  "id": "account",
+  "name": "Аккаунт Google",
+  "url": "https://myaccount.google.com/",
+  "kind": "web",
+  "icon": "account",
+  "group": "google"
+ },
+ {
+  "id": "rutube",
+  "name": "RUTUBE",
+  "url": "https://rutube.ru/",
+  "kind": "web",
+  "icon": "film",
+  "group": "video"
+ },
+ {
+  "id": "vk",
+  "name": "VK Видео",
+  "url": "https://vkvideo.ru/",
+  "kind": "web",
+  "icon": "film",
+  "group": "video"
+ },
+ {
+  "id": "twitch",
+  "name": "Twitch",
+  "url": "https://www.twitch.tv/",
+  "kind": "web",
+  "icon": "twitch",
+  "group": "video"
+ },
+ {
+  "id": "sc",
+  "name": "SoundCloud",
+  "url": "https://soundcloud.com/",
+  "kind": "web",
+  "icon": "queue",
+  "group": "video"
+ },
+ {
+  "id": "iptv",
+  "name": "ТВ-каналы",
+  "kind": "page",
+  "page": "tv",
+  "icon": "tv",
+  "group": "video"
+ },
+ {
+  "id": "media",
+  "name": "Медиатека",
+  "kind": "page",
+  "page": "media",
+  "icon": "theaters",
+  "group": "video"
+ },
+ {
+  "id": "browser",
+  "name": "Браузер",
+  "kind": "browser",
+  "icon": "web",
+  "group": "other"
+ }
+]
