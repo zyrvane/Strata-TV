@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 # Название системы задаётся здесь, оно подставляется везде вместо @OSNAME@
-NAME=${NAME:-Strata TV} VER=3.0 MIRROR=${MIRROR:-http://archive.ubuntu.com/ubuntu} SEC=${SEC:-http://security.ubuntu.com/ubuntu} COMP=${COMP:-zstd}
+NAME=${NAME:-Strata TV} VER=3.1 MIRROR=${MIRROR:-http://archive.ubuntu.com/ubuntu} SEC=${SEC:-http://security.ubuntu.com/ubuntu} COMP=${COMP:-zstd}
 mkdir -p work; BASE=$PWD/work/base W=$(mktemp -d "$PWD/work/build.XXXXXX"); R=$W/root ISO=$W/iso OUT=$PWD/${NAME// /-}-$VER.iso
 step() { echo "==> $*"; }
 if [ ! -d "$BASE" ]; then
@@ -24,7 +24,7 @@ cp -rT --preserve=mode overlay "$R"
 grep -rlIE "@OS(NAME|VER)@" "$R/usr/lib/strata" "$R/usr/share/strata" "$R/usr/share/plymouth/themes/strata" "$R/etc" | xargs -r sed -i "s/@OSNAME@/$NAME/g; s/@OSVER@/$VER/g"
 chown root:root "$R/etc/sudoers.d/strata"; chmod 440 "$R/etc/sudoers.d/strata"
 ch() { chroot "$R" env DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 "$@"; }
-ch useradd -m -s /bin/bash -G video,audio,input,render strata
+ch useradd -m -s /bin/bash -G video,audio,input,render,netdev,bluetooth strata
 ch passwd -d strata >/dev/null; ch passwd -l root >/dev/null
 ch install -d -o strata -g strata /home/strata/Видео /home/strata/Музыка /var/lib/strata
 echo strata-tv > "$R/etc/hostname"; printf '127.0.0.1 localhost\n127.0.1.1 strata-tv\n' > "$R/etc/hosts"

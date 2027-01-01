@@ -47,6 +47,14 @@ class Backend:
                 os.fsync(f.fileno())
             os.replace(tmp, CONF + '/' + name)
 
+    def firstStart(self):
+        """True один раз после включения: тогда звучит приветствие."""
+        flag = os.path.join(os.environ.get('XDG_RUNTIME_DIR', '/tmp'), 'strata.started')
+        if os.path.exists(flag):
+            return False
+        open(flag, 'w').close()
+        return True
+
     def settings(self):
         return self.conf
 
@@ -234,8 +242,10 @@ class Backend:
             run('nmcli', 'device', 'wifi', 'rescan')
             time.sleep(3)
         saved = {split_nm(l)[0] for l in run('nmcli', '-t', '-f', 'NAME,TYPE', 'connection').splitlines() if 'wireless' in l}
-        for l in run('nmcli', '-t', '-f', 'IN-USE,SIGNAL,SECURITY,SSID', 'device', 'wifi', 'list', '--rescan', 'no').splitlines():
-            use, sig, sec, ssid = (split_nm(l) + ['', '', '', ''])[:4]
+        for l in run('nmcli', '-t', '-f', 'IN-USE,SIGNAL,SECURITY,SSID,MODE', 'device', 'wifi', 'list', '--rescan', 'no').splitlines():
+            use, sig, sec, ssid, mode = (split_nm(l) + ['', '', '', '', ''])[:5]
+            if int(sig or 0) == 0 and use == '*':
+                continue  # это наша собственная точка доступа
             if ssid and ssid not in seen:
                 seen.add(ssid)
                 out.append({'ssid': ssid, 'signal': int(sig or 0), 'sec': sec, 'on': use == '*', 'saved': ssid in saved})
@@ -247,18 +257,63 @@ class Backend:
         m = re.findall(r'inet (\d+\.\d+\.\d+\.\d+).* (\S+)$', run('ip', '-4', 'addr', 'show', 'scope', 'global'), re.M)
         return ', '.join(a for a, _ in m)
 
-    def wifiConnect(self, ssid, password=None):
+    def wifiConnect(self, ssid, password=None, hidden=False):
         if password is None:
-            run('nmcli', '--wait', '40', 'connection', 'up', 'id', ssid, timeout=60, check=True)
+            r = subprocess.run(['nmcli', '--wait', '45', 'connection', 'up', 'id', ssid], capture_output=True, text=True, timeout=60)
+            if r.returncode:
+                raise RuntimeError(self._nm_error(r, ssid))
             return True
         run('nmcli', 'connection', 'delete', 'id', ssid)
-        cmd = ['nmcli', '--wait', '40', 'device', 'wifi', 'connect', ssid] + (['password', password] if password else [])
+        dev = self._wifi_dev(ssid)
+        cmd = ['nmcli', '--wait', '45', 'device', 'wifi', 'connect', ssid] + (['password', password] if password else []) + (['hidden', 'yes'] if hidden else []) + (['ifname', dev] if dev else [])
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if r.returncode and 'key-mgmt' in r.stderr:
+            # Известная ошибка nmcli с сетями WPA2/WPA3: создаём подключение явно.
+            run('nmcli', 'connection', 'delete', 'id', ssid)
+            sec = next((n['sec'] for n in self.wifi(False)['list'] if n['ssid'] == ssid), '')
+            km = 'sae' if 'WPA3' in sec and 'WPA2' not in sec else 'wpa-psk'
+            add = ['nmcli', 'connection', 'add', 'type', 'wifi', 'con-name', ssid, 'ssid', ssid, 'wifi.hidden', 'yes' if hidden else 'no', 'ifname', dev or '*']
+            if password:
+                add += ['wifi-sec.key-mgmt', km, 'wifi-sec.psk', password]
+            r = subprocess.run(add, capture_output=True, text=True, timeout=20)
+            if not r.returncode:
+                r = subprocess.run(['nmcli', '--wait', '45', 'connection', 'up', 'id', ssid], capture_output=True, text=True, timeout=60)
         if r.returncode:
             run('nmcli', 'connection', 'delete', 'id', ssid)
-            bad = 'ecrets were required' in r.stderr or 'property is invalid' in r.stderr
-            raise RuntimeError('Неверный пароль' if bad else 'Не удалось подключиться к «%s»' % ssid)
+            e = (r.stderr or r.stdout)
+            # при неверном пароле NetworkManager иногда пишет «сеть не найдена», хотя она видна
+            if password and 'could not be found' in e and any(n['ssid'] == ssid and n['signal'] > 0 for n in self.wifi(False)['list']):
+                raise RuntimeError('Неверный пароль')
+            raise RuntimeError(self._nm_error(r, ssid))
         return True
+
+    @staticmethod
+    def _wifi_dev(ssid):
+        """Адаптер, который видит эту сеть (если адаптеров несколько или один из них раздаёт точку доступа)."""
+        ap = set()
+        for l in run('nmcli', '-t', '-f', 'UUID,TYPE,DEVICE', 'connection', 'show', '--active').splitlines():
+            u, t, d = (split_nm(l) + ['', '', ''])[:3]
+            if 'wireless' in t and run('nmcli', '-g', '802-11-wireless.mode', 'connection', 'show', u).strip() == 'ap':
+                ap.add(d)
+        for l in run('nmcli', '-t', '-f', 'SSID,DEVICE', 'device', 'wifi', 'list', '--rescan', 'no').splitlines():
+            p = split_nm(l)
+            if len(p) == 2 and p[0] == ssid and p[1] not in ap:
+                return p[1]
+        devs = [split_nm(l) for l in run('nmcli', '-t', '-f', 'DEVICE,TYPE,STATE', 'device').splitlines()]
+        return next((d[0] for d in devs if len(d) == 3 and d[1] == 'wifi' and d[2] != 'unavailable'), None)
+
+    @staticmethod
+    def _nm_error(r, ssid):
+        e = (r.stderr or r.stdout).strip()
+        if 'ecrets were required' in e or 'property is invalid' in e or 'psk: invalid' in e:
+            return 'Неверный пароль'
+        if 'Not authorized' in e or 'not authorized' in e:
+            return 'Нет прав на изменение сети. Перезагрузите приставку.'
+        if 'No network with SSID' in e:
+            return 'Сеть «%s» не найдена. Подойдите ближе к роутеру.' % ssid
+        e = e.splitlines()[-1] if e else ''
+        e = re.sub(r'^Error: ', '', e)
+        return 'Не удалось подключиться к «%s»%s' % (ssid, (': ' + e) if e else '')
 
     def wifiForget(self, ssid):
         run('nmcli', 'connection', 'delete', 'id', ssid)

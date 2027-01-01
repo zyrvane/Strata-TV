@@ -12,6 +12,34 @@ const SIDE = [['home', 'Главная', 'home'], ['theaters', 'Видео', 'me
 const TILES = [['youtube', 'YouTube', 'youtube'], ['theaters', 'Медиатека', () => go('media', 'video')], ['music', 'Музыка', () => go('media', 'audio')], ['tv', 'ТВ-каналы', () => go('tv')], ['search', 'Google', 'google'], ['gridic', 'Все приложения', () => go('apps')]];
 const GROUPS = [['google', 'Google'], ['video', 'Видео и музыка'], ['other', 'Другое'], ['android', 'Android'], ['user', 'Мои сайты']];
 const DAYS = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'], MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+// Цвета значков: у каждого приложения свой оттенок, фон остаётся графитовым
+const HUE = { youtube: ['#ff5a4f', '#cf1d14'], ytmusic: ['#ff6464', '#b3121c'], google: ['#62a0ff', '#2f66e0'], search: ['#62a0ff', '#2f66e0'], gmail: ['#ff7466', '#d93025'], mail: ['#ff7466', '#d93025'],
+  drive: ['#3fcf85', '#0f9d58'], photos: ['#ffc44f', '#ef8a00'], photo: ['#ffc44f', '#ef8a00'], maps: ['#52d680', '#1e9e4f'], translate: ['#72aeff', '#3473e8'], news: ['#8aa4ff', '#4a63d9'],
+  account: ['#a3afc2', '#5d6778'], rutube: ['#3ad6d6', '#0a8a94'], vk: ['#5a93ff', '#1f5fe0'], twitch: ['#b07cff', '#7a3dfa'], sc: ['#ff9447', '#f05a05'], queue: ['#ff9447', '#f05a05'],
+  iptv: ['#34d8c3', '#0f8f80'], tv: ['#34d8c3', '#0f8f80'], media: ['#b196ff', '#6d4ee6'], theaters: ['#b196ff', '#6d4ee6'], music: ['#ff77a6', '#d93a72'], browser: ['#6fb0ff', '#3b6fd8'],
+  web: ['#8593ad', '#4b5568'], android: ['#56e396', '#1fa861'], gridic: ['#767d89', '#3e434b'], add: ['#767d89', '#3e434b'], usb: ['#b196ff', '#6d4ee6'],
+  wifi: ['#62a0ff', '#2f66e0'], bt: ['#5a93ff', '#2757d6'], sound: ['#b07cff', '#7a3dfa'], display: ['#34d8c3', '#0f8f80'], time: ['#ffae4f', '#e6740b'], remote: ['#8f97a5', '#555c68'],
+  shop: ['#56e396', '#1fa861'], power: ['#ff8070', '#d33a2c'], restart: ['#ffae4f', '#e6740b'], sleep: ['#7f8cff', '#4b55d6'], saver: ['#7f8cff', '#4b55d6'], install: ['#52d680', '#1e9e4f'], update: ['#52d680', '#1e9e4f'], info: ['#8f97a5', '#555c68'] };
+const hue = (...k) => { const c = k.map(x => HUE[x]).find(Boolean) || HUE.web; return `--c1:${c[0]};--c2:${c[1]};`; };
+const ico = (icon, ...k) => `<span class="ico" style="${hue(...k, icon)}">${ic(icon)}</span>`;
+
+/* ------------------------------------------------ звуки интерфейса: свои, синтезированы заранее (ui/snd) */
+const sfx = (() => {
+  let ctx = null, out = null, nap = 0, last = {}; const buf = {}, VOL = [0, .4, 1];
+  const init = () => { if (ctx) return; try { ctx = new AudioContext({ latencyHint: 'interactive' }); out = ctx.createGain(); out.connect(ctx.destination); } catch (e) { ctx = false; return; }
+    for (const n of ['move', 'edge', 'ok', 'back', 'open', 'done', 'error', 'notify', 'volume', 'boot']) { const x = new XMLHttpRequest(); x.open('GET', 'snd/' + n + '.wav'); x.responseType = 'arraybuffer';
+      x.onload = () => ctx.decodeAudioData(x.response, b => { buf[n] = b; if (n == wait) { wait = null; play(n); } }, () => 0); x.send(); } };
+  let wait = null;
+  const play = n => { const s = ctx.createBufferSource(); s.buffer = buf[n]; s.connect(out); s.start(); };
+  return (n, force) => {
+    const lvl = VOL[S.conf.sfx ?? 2]; if (!lvl && !force) return; init(); if (!ctx) return;
+    const t = performance.now(); if (t - (last[n] || 0) < (n == 'move' ? 45 : 90)) return; last[n] = t;
+    out.gain.value = lvl || 1; clearTimeout(nap); nap = setTimeout(() => ctx.suspend(), 8000);
+    if (ctx.state != 'running') ctx.resume();
+    if (buf[n]) play(n); else if (n == 'boot') wait = n;
+  };
+})();
+
 const S = { page: 'home', sub: '', apps: [], media: null, hist: [], conf: {}, info: {}, tv: null, net: 'off', skew: 0, tzoff: 0 };
 let focus = null, dialogs = [], osk = null, over = false, idle = Date.now(), act = new Map();
 
@@ -20,8 +48,9 @@ const now = () => new Date(Date.now() + S.skew + S.tzoff * 1000);
 const clock = () => { const d = now(); return String(d.getUTCHours()).padStart(2, 0) + ':' + String(d.getUTCMinutes()).padStart(2, 0); };
 const dateText = () => { const d = now(); return `${DAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
 const greet = () => { const h = now().getUTCHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : h < 23 ? 'Добрый вечер' : 'Доброй ночи'; };
+const part = () => { const h = now().getUTCHours(); return h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'day' : h >= 17 && h < 22 ? 'evening' : 'night'; };
 function minute() {
-  const c = clock(); $('#clock').textContent = c; const b = $('#bigclock'); if (b) { b.textContent = c; $('#bigdate').textContent = dateText(); $('#greet').textContent = greet(); }
+  const c = clock(); $('#clock').textContent = c; const b = $('#bigclock'); if (b) { b.textContent = c; $('#bigdate').textContent = dateText(); $('#greet').textContent = greet(); $('#amb').className = 'amb ' + part(); }
   if (saver.on) saver.tick();
   setTimeout(minute, 60500 - now().getUTCSeconds() * 1000 - now().getUTCMilliseconds());
 }
@@ -54,10 +83,10 @@ function move(dir) {
   else if (z == 'top') n = dir == 'down' ? firstBody() : dir == 'up' ? null : nearest(dir, l.filter(e => zone(e) == 'top'));
   else if (z == 'side') { n = dir == 'right' ? firstBody() : dir == 'left' ? null : nearest(dir, l.filter(e => zone(e) == 'side')); if (!n && dir == 'up') n = $('.tab.on'); }
   else { n = nearest(dir, l.filter(e => zone(e) == 'body')); if (!n && dir == 'up') n = $('.tab.on') || $('.tab'); if (!n && dir == 'left') n = $('.sb.on') || $('.sb'); }
-  setFocus(n);
+  if (n) { sfx('move'); setFocus(n); } else sfx('edge');
 }
 const F = (cls, html, ok, o = {}) => { const id = 'x' + ++seq; act.set(id, { ok, menu: o.menu }); return `<div class="f ${cls}" id="${id}" ${o.z ? `data-z="${o.z}"` : ''} ${o.k ? `data-k="${esc(o.k)}"` : ''} style="${o.st || ''}">${html}</div>`; };
-const fire = (e, what = 'ok') => { const a = act.get(e?.id); a?.[what]?.(); };
+const fire = (e, what = 'ok') => { const a = act.get(e?.id); if (!a?.[what]) return; if (what == 'ok') { sfx('ok'); e.classList.remove('press'); void e.offsetWidth; e.classList.add('press'); } a[what](); };
 
 let okTimer = 0, okLong = false;
 strata.key = (k, down) => {
@@ -76,10 +105,10 @@ strata.key = (k, down) => {
 };
 strata.char = c => { wake(); if (saver.on) return saver.hide(); if (osk) osk.type(c); else if (c == ' ') fire(focus); };
 function back() {
-  if (osk) return osk.close(null);
-  if (dialogs.length) { const d = dialogs.at(-1); if (d.lock) return; return closeDlg(); }
-  if (S.page != 'home' || S.sub) return go('home');
-  setFocus(firstBody());
+  if (osk) { sfx('back'); return osk.close(null); }
+  if (dialogs.length) { const d = dialogs.at(-1); if (d.lock) return sfx('edge'); sfx('back'); return closeDlg(); }
+  if (S.page != 'home' || S.sub) { sfx('back'); return go('home'); }
+  sfx('edge'); setFocus(firstBody());
 }
 strata.home = () => { osk?.close(null); dialogs.filter(d => !d.lock).forEach(d => d.close()); if (dialogs.length) return; saver.hide(); go('home'); };
 
@@ -103,7 +132,7 @@ function render() {
   const keep = focus?.dataset.k, z = focus && zone(focus), y = $('#page')?._y || 0, same = $('#page')?.dataset.p == S.page + S.sub;
   if (!dialogs.length && !osk) act.clear();
   chrome();
-  $('#main').innerHTML = `<div id="page" data-p="${S.page + S.sub}">${PAGES[S.page]()}</div>`;
+  $('#main').innerHTML = `<div id="page" class="${same ? '' : 'enter'}" data-p="${S.page + S.sub}">${PAGES[S.page]()}</div>`;
   if (dialogs.length || osk) return;
   if (same) { $('#page')._y = y; $('#page').style.transform = `translateY(${-y}px)`; }
   const back = keep && [...document.querySelectorAll('#shell [data-k]')].find(e => e.dataset.k == keep);
@@ -111,7 +140,7 @@ function render() {
 }
 const appById = id => S.apps.find(a => a.id == id);
 const card = m => F('card', (m.thumb ? '' : `<div class="noimg">${ic(m.audio ? 'music' : 'film')}</div>`) + `<div class="cap"><u>${esc(m.title)}</u><i>${m.pos ? 'Осталось ' + fmt(m.dur - m.pos) : esc(m.sub || '')}</i></div>${m.pos ? `<div class="bar"><i style="width:${m.pos / m.dur * 100}%"></i></div>` : ''}`, () => play(m), { k: m.path, st: m.thumb ? `background-image:url('${m.thumb}')` : '' });
-const ph = (icon, t, s, f, k) => F('card ph', ic(icon) + `<u>${esc(t)}</u><i>${esc(s)}</i>`, f, { k });
+const ph = (icon, t, s, f, k) => F('card ph', ico(icon) + `<u>${esc(t)}</u><i>${esc(s)}</i>`, f, { k, st: hue(icon) });
 const PAGES = {
   home() {
     const pin = S.conf.tiles || {}, h = S.hist.slice(0, 4), recent = (S.media?.recent || []).filter(r => !h.some(x => x.path == r.path));
@@ -121,16 +150,16 @@ const PAGES = {
     else if (recent.length) { title = 'Недавно добавленные'; row = recent.slice(0, 4).map(card); }
     else { title = 'С чего начать'; row = [ph('usb', 'Медиатека', 'Вставьте флешку или диск с видео', () => go('media', 'video'), 'p1'), ph('youtube', 'YouTube', 'Вход кодом с телефона', () => openApp(appById('youtube')), 'p2'), ph('tv', 'ТВ-каналы', 'Плейлист IPTV в формате M3U', () => go('tv'), 'p3'), ph('account', 'Аккаунт Google', 'Gmail, Диск, Фото и Google Play', setGoogle, 'p4')]; }
     while (row.length < 4) row.push('<div style="width:398px"></div>');
-    return `<div id="hero" class="glass"><div class="hi" id="greet">${greet()}</div><div class="big" id="bigclock">${clock()}</div><div class="date" id="bigdate">${dateText()}</div>
+    return `<div id="hero" class="glass"><div class="amb ${part()}" id="amb"></div><div class="hi" id="greet">${greet()}</div><div class="big" id="bigclock">${clock()}</div><div class="date" id="bigdate">${dateText()}</div>
       <div class="side">${netText()}${first ? `<br>Остановились на: ${esc(first.title)}` : ''}</div><div class="act">${acts}</div></div>
       <h2>Избранное</h2><div class="row">${TILES.map((t, i) => { const a = appById(pin[i]) || (typeof t[2] == 'string' && appById(t[2])), name = pin[i] && a ? a.name : t[1], icon = pin[i] && a ? a.icon : t[0];
-        return F('tile glass', ic(icon) + `<b>${esc(name)}</b>`, () => openTile(i), { k: 'tile' + i, menu: i < 5 ? () => pickTile(i) : null }); }).join('')}</div>
+        return F('tile glass', ico(icon, pin[i] && a ? a.id : t[2] && typeof t[2] == 'string' ? t[2] : '') + `<b>${esc(name)}</b>`, () => openTile(i), { k: 'tile' + i, menu: i < 5 ? () => pickTile(i) : null, st: hue(pin[i] && a ? a.id : typeof t[2] == 'string' ? t[2] : '', icon) + '--i:' + i }); }).join('')}</div>
       <h2>${title}</h2><div class="row">${row.join('')}</div>`;
   },
   apps() {
-    const tile = a => F('app glass', ic(a.icon) + `<b>${esc(a.name)}</b>${a.badge ? `<i>${esc(a.badge)}</i>` : ''}`, () => openApp(a), { k: a.id, menu: () => appMenu(a) });
+    let n = 0; const tile = a => F('app glass', ico(a.icon, a.id) + `<b>${esc(a.name)}</b>${a.badge ? `<i>${esc(a.badge)}</i>` : ''}`, () => openApp(a), { k: a.id, menu: () => appMenu(a), st: hue(a.id, a.icon) + '--i:' + Math.min(n++, 18) });
     let b = '<h3>Приложения</h3>';
-    for (const [g, n] of GROUPS) { const l = S.apps.filter(a => (a.group || 'other') == g); if (g == 'user' || l.length) b += `<h4 class="grp">${n}</h4><div class="grid g6">${l.map(tile).join('')}${g == 'user' ? F('app glass', ic('add') + '<b>Добавить сайт</b>', addSite, { k: 'add' }) : ''}</div>`; }
+    for (const [g, n] of GROUPS) { const l = S.apps.filter(a => (a.group || 'other') == g); if (g == 'user' || l.length) b += `<h4 class="grp">${n}</h4><div class="grid g6">${l.map(tile).join('')}${g == 'user' ? F('app glass', ico('add') + '<b>Добавить сайт</b>', addSite, { k: 'add', st: hue('add') }) : ''}</div>`; }
     return b;
   },
   media() {
@@ -154,7 +183,7 @@ const PAGES = {
       ['display', 'Экран', 'Разрешение и частота', setDisplay], ['time', 'Дата и время', clock() + ' · ' + (S.zone || ''), setTime], ['remote', 'Пульт', 'Проверка и назначение кнопок', setRemote],
       ['account', 'Аккаунт Google', 'YouTube, Gmail, Диск, Фото', setGoogle], ['android', 'Android и Google Play', i.android ? 'Установлено' : 'Экспериментально', setAndroid], ['saver', 'Заставка', S.conf.idle === 0 ? 'Выключена' : `Через ${S.conf.idle || 10} мин`, setIdle],
       i.live ? ['install', 'Установить на диск', 'Сейчас система работает с флешки', setInstall] : ['update', 'Обновление системы', 'Исправления и драйверы', setUpdate], ['info', 'О системе', 'Версия и оборудование', about], ['power', 'Питание', 'Выключить или перезагрузить', () => strata.powerMenu()]];
-    return `<h3>Настройки</h3><div class="grid g3">${l.map(([c, n, s, f]) => F('set glass', `<em>${ic(c)}</em><div><u>${n}</u><i>${esc(s)}</i></div>`, f, { k: n })).join('')}</div>`;
+    return `<h3>Настройки</h3><div class="grid g3">${l.map(([c, n, s, f]) => F('set glass', `<em style="${hue(c)}">${ic(c)}</em><div><u>${n}</u><i>${esc(s)}</i></div>`, f, { k: n, st: hue(c) + '--i:' + l.findIndex(x => x[1] == n) })).join('')}</div>`;
   }
 };
 
@@ -188,11 +217,12 @@ function dlg(title, text, opts, o = {}) {
   d.set = (t, l, keep) => { l = l.filter(Boolean); const at = keep && focus && el.contains(focus) ? [...el.querySelectorAll('.opt')].indexOf(focus) : (o.sel || 0), sc = el.querySelector('.opts')?.scrollTop || 0;
     el.innerHTML = `<div class="dlg ${o.wide ? 'wide' : ''}"><h4>${esc(title)}</h4>${t ? `<div class="t">${esc(t)}</div>` : ''}${o.prog ? '<div class="prog"><i></i></div>' : ''}<div class="opts">${l.map(([n, f, p = {}]) => F('opt' + (p.red ? ' red' : ''), (p.i ? ic(p.i) : '') + `<u>${esc(n)}</u>${p.s ? `<i>${esc(p.s)}</i>` : ''}${p.on ? ic('check') : ''}`, () => { if (!p.stay) d.close(); f?.(d); }, { menu: p.menu })).join('')}</div></div>`;
     if (dialogs.at(-1) == d && !osk) { const f = el.querySelectorAll('.opt'); if (f.length) { el.querySelector('.opts').scrollTop = sc; setFocus(f[Math.min(at, f.length - 1)] || f[0]); } } };
-  if (o.cancel) d.cancel = o.cancel; dialogs.push(d); $('#dialogs').append(el); d.set(text, opts); return d;
+  if (o.cancel) d.cancel = o.cancel; el.classList.add('pop'); setTimeout(() => el.classList.remove('pop'), 450); dialogs.push(d); $('#dialogs').append(el); d.set(text, opts);
+  if (!o.quiet) sfx(o.snd || 'open'); return d;
 }
 const closeDlg = () => { const d = dialogs.at(-1); d.close(); d.cancel?.(); };
-strata.alert = t => dlg('Не получилось', t, [['Понятно']]);
-const toast = t => { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 4500); };
+strata.alert = t => dlg('Не получилось', t, [['Понятно']], { snd: 'error' });
+const toast = (t, snd = 'notify') => { const e = $('#toast'); e.textContent = String(t).replace(/^Error: /, ''); e.hidden = false; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); sfx(snd); clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 4500); };
 const LAY = { en: ['1234567890', 'qwertyuiop', 'asdfghjkl@', 'zxcvbnm-_'], ru: ['1234567890', 'йцукенгшщзх', 'фывапролджэ', 'ячсмитьбюъ'], sy: ['1234567890', '!@#$%^&*()', '-_=+[]{}\\|', ';:\'",.<>/?~`'] };
 function ask(title, val, ok, cancel) {
   const el = $('#osk'), prev = focus; let v = val || '', lay = 'en', up = false;
@@ -206,10 +236,12 @@ function ask(title, val, ok, cancel) {
 /* ------------------------------------------------ настройки */
 async function setWifi() {
   const d = dlg('Сеть и Wi-Fi', 'Ищу сети…', [['Закрыть']]); let w; try { w = await call('wifi'); } catch (e) { return d.set(String(e), [['Закрыть']]); } if (!dialogs.includes(d)) return;
-  const con = async (n, pw) => { const q = dlg('Wi-Fi', `Подключаюсь к «${n.ssid}»…`, [], { lock: true }); try { await call('wifiConnect', n.ssid, pw); q.close(); toast('Подключено: ' + n.ssid); d.close(); } catch (e) { q.close(); toast(e); } };
+  const con = async (n, pw, hid) => { const q = dlg('Wi-Fi', `Подключаюсь к «${n.ssid}»…\nЭто может занять до 30 секунд.`, [], { lock: true }); try { await call('wifiConnect', n.ssid, pw ?? null, !!hid); q.close(); toast('Подключено: ' + n.ssid, 'done'); d.close(); status(); } catch (e) { q.close(); const m = String(e).replace(/^Error: /, '');
+    if (m.startsWith('Неверный')) ask('Неверный пароль. Пароль сети «' + n.ssid + '»', '', p => con(n, p, hid)); else dlg('Не удалось подключиться', m, [['Повторить', () => pw == null && n.saved ? con(n) : ask('Пароль сети «' + n.ssid + '»', pw || '', p => con(n, p, hid))], ['Закрыть']]); } };
+  const hidden = () => ask('Имя скрытой сети (SSID)', '', id => id && ask('Пароль сети «' + id + '» (пусто — без пароля)', '', p => con({ ssid: id }, p, true)));
   const forget = async n => { await call('wifiForget', n.ssid); d.close(); setWifi(); };
   const open = n => n.on ? dlg(n.ssid, 'Подключено', [['Забыть сеть', () => forget(n), { red: 1 }], ['Закрыть']]) : n.saved ? dlg(n.ssid, '', [['Подключиться', () => con(n)], ['Забыть сеть', () => forget(n), { red: 1 }]]) : n.sec && n.sec != '--' ? ask('Пароль сети «' + n.ssid + '»', '', p => con(n, p)) : con(n, '');
-  d.set((S.net == 'lan' ? 'Кабель подключён. ' : '') + (w.ip ? 'IP-адрес: ' + w.ip : 'Нет подключения') + (w.has ? '' : '\nWi-Fi адаптер не найден. Подключите сетевой кабель.'), [...w.list.map(n => [n.ssid, () => open(n), { i: n.sec && n.sec != '--' ? 'lock' : 'wifi', s: n.signal + '%', on: n.on, stay: 1 }]), ['Обновить список', setWifi, { i: 'refresh' }], ['Закрыть']]);
+  d.set((S.net == 'lan' ? 'Кабель подключён. ' : '') + (w.ip ? 'IP-адрес: ' + w.ip : 'Нет подключения') + (w.has ? '' : '\nWi-Fi адаптер не найден. Подключите сетевой кабель.'), [...w.list.map(n => [n.ssid, () => open(n), { i: n.sec && n.sec != '--' ? 'lock' : 'wifi', s: n.signal + '%', on: n.on, stay: 1 }]), ['Скрытая сеть', hidden, { i: 'add' }], ['Обновить список', setWifi, { i: 'refresh' }], ['Закрыть']]);
 }
 async function setBt() {
   const d = dlg('Bluetooth', 'Ищу устройства, около 10 секунд…\nВключите на устройстве режим сопряжения.', [['Закрыть']]); let l; try { l = await call('bt'); } catch (e) { return d.set(String(e), [['Закрыть']]); } if (!dialogs.includes(d)) return;
@@ -219,7 +251,7 @@ async function setBt() {
 }
 async function setSound() {
   const d = dlg('Звук', 'Загружаю…', [['Закрыть']]);
-  const draw = async k => { const a = await call('audio'); if (!dialogs.includes(d)) return; d.set(a.sinks.length ? `Громкость ${a.vol}%${a.mute ? ' · звук выключен' : ''}\nКуда выводить звук:` : 'Звуковые устройства не найдены.', [...a.sinks.map(s => [s.name, async () => { await call('setSink', s.id); draw(1); }, { i: 'sound', on: s.on, stay: 1 }]), ['Громче', async () => { await call('volume', 5); draw(1); }, { stay: 1 }], ['Тише', async () => { await call('volume', -5); draw(1); }, { stay: 1 }], ['Проверить звук', () => call('testSound'), { i: 'play', stay: 1 }], ['Закрыть']], k); };
+  const draw = async k => { const a = await call('audio'); if (!dialogs.includes(d)) return; d.set(a.sinks.length ? `Громкость ${a.vol}%${a.mute ? ' · звук выключен' : ''}\nКуда выводить звук:` : 'Звуковые устройства не найдены.', [...a.sinks.map(s => [s.name, async () => { await call('setSink', s.id); draw(1); }, { i: 'sound', on: s.on, stay: 1 }]), ['Громче', async () => { await call('volume', 5); draw(1); }, { stay: 1 }], ['Тише', async () => { await call('volume', -5); draw(1); }, { stay: 1 }], ['Проверить звук', () => call('testSound'), { i: 'play', stay: 1 }], ['Звуки интерфейса', () => dlg('Звуки интерфейса', 'Щелчки при перемещении, выборе и уведомлениях.', [[2, 'Обычные'], [1, 'Тихие'], [0, 'Выключены']].map(([v, n]) => [n, async () => { S.conf = await call('set', 'sfx', v); sfx('done'); draw(1); }, { on: (S.conf.sfx ?? 2) == v }])), { i: 'music', s: ['Выключены', 'Тихие', 'Обычные'][S.conf.sfx ?? 2] }], ['Закрыть']], k); };
   draw().catch(e => d.set(String(e), [['Закрыть']]));
 }
 async function setDisplay() {
@@ -266,13 +298,14 @@ function setAndroid() {
 
 /* ------------------------------------------------ заставка, события, запуск */
 const saver = { on: false, show() { this.on = true; $('#saver').hidden = false; $('#shell').style.visibility = 'hidden'; this.tick(); }, hide() { if (!this.on) return; this.on = false; $('#saver').hidden = true; $('#shell').style.visibility = ''; wake(); },
-  tick() { const c = $('#saverclock'); c.querySelector('b').textContent = clock(); c.querySelector('i').textContent = dateText(); c.style.left = 100 + Math.random() * 1100 + 'px'; c.style.top = 80 + Math.random() * 720 + 'px'; } };
+  n: 0, tick() { const c = $('#saverclock'); c.classList.remove('in'); void c.offsetWidth; c.classList.add('in'); c.querySelector('b').textContent = clock(); c.querySelector('i').textContent = dateText(); c.style.left = 100 + Math.random() * 1100 + 'px'; c.style.top = 80 + Math.random() * 720 + 'px';
+    const l = document.querySelectorAll('#saver .aur'), k = this.n++ % 2; l[k].className = 'aur a' + (Math.random() * 5 | 0); l[k].style.opacity = 1; l[1 - k].style.opacity = 0; } };
 const wake = () => { idle = Date.now(); };
 async function status() { const d = await call('status'); S.skew = d.epoch * 1000 - Date.now(); S.tzoff = d.tzoff; S.zone = d.zone; const ch = d.net != S.net; S.net = d.net; $('#clock').textContent = clock(); if (ch && !dialogs.length && !osk) render(); }
 strata.event = (e, d) => {
   if (e == 'status') { S.skew = d.epoch * 1000 - Date.now(); S.tzoff = d.tzoff; S.zone = d.zone; if (d.net != S.net) { S.net = d.net; if (!dialogs.length && !osk && !over) render(); } }
   else if (e == 'thumb') { const m = S.media?.video.find(v => v.path == d.path); if (m) { m.thumb = d.thumb; m.dur ||= d.dur; const c = [...document.querySelectorAll('#main .vid')].find(x => x.dataset.k == d.path)?.firstChild; if (c) { c.style.backgroundImage = `url('${d.thumb}')`; c.innerHTML = `<div class="dur">${fmt(d.dur)}</div>`; } } }
-  else if (e == 'volume') { const v = $('#volume'); v.hidden = false; v.innerHTML = ic('sound') + `<div class="prog"><i style="width:${d.mute ? 0 : d.vol}%"></i></div>${d.mute ? 'Выкл' : d.vol + '%'}`; clearTimeout(v.t); v.t = setTimeout(() => v.hidden = true, 1800); }
+  else if (e == 'volume') { const v = $('#volume'); if (v.hidden) { v.classList.remove('in'); void v.offsetWidth; v.classList.add('in'); } sfx('volume'); v.hidden = false; v.innerHTML = ic('sound') + `<div class="prog"><i style="width:${d.mute ? 0 : d.vol}%"></i></div>${d.mute ? 'Выкл' : d.vol + '%'}`; clearTimeout(v.t); v.t = setTimeout(() => v.hidden = true, 1800); }
   else if (e == 'remote') onRemote?.(d); else if (e == 'alert') strata.alert(d); else if (e == 'played') { wake(); $('#toast').hidden = true; S.media = null; if (S.page == 'home' || S.page == 'media') load(); } else job[e]?.(d);
 };
 setInterval(() => { const m = S.conf.idle ?? 10; if (Date.now() - idle > 4000) document.body.classList.add('idle'); if (m && !saver.on && !over && !dialogs.length && !osk && Date.now() - idle > m * 60000) saver.show(); }, 5000);
@@ -284,4 +317,7 @@ document.addEventListener('click', e => { wake(); if (saver.on) return saver.hid
 document.addEventListener('contextmenu', e => { e.preventDefault(); const f = under(e); if (f && layer().contains(f)) { setFocus(f, false); fire(f, 'menu'); } });
 document.addEventListener('wheel', e => { const b = e.target.closest?.('.opts'); if (b) b.scrollTop += e.deltaY; else { const p = $('#page'); if (p && !dialogs.length) { p._y = Math.max(0, Math.min((p._y || 0) + e.deltaY, Math.max(0, p.offsetHeight - 948))); p.style.transform = `translateY(${-p._y}px)`; } } });
 render();
-(async () => { try { [S.info, S.conf, S.apps] = await Promise.all([call('info'), call('settings'), call('apps')]); await status(); if (S.conf.mode) call('setMode', S.conf.mode.output, S.conf.mode.mode, false).catch(() => 0); } catch (e) { toast(e); } minute(); render(); load(); })();
+(async () => { let boot = false; try { [S.info, S.conf, S.apps] = await Promise.all([call('info'), call('settings'), call('apps')]); boot = await call('firstStart'); await status(); if (S.conf.mode) call('setMode', S.conf.mode.output, S.conf.mode.mode, false).catch(() => 0); } catch (e) { toast(e); }
+  if (S.info.safe) document.body.classList.add('lite');
+  document.body.classList.add('intro'); setTimeout(() => document.body.classList.remove('intro'), 2200); if (boot) sfx('boot');
+  minute(); render(); load(); })();

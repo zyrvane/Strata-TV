@@ -47,7 +47,7 @@ h2{font:500 26px/32px Inter,sans-serif;color:var(--t2);margin:28px 0 16px;letter
 h4.grp{font:500 24px/30px Inter,sans-serif;color:var(--t2);margin:10px 0 16px}
 .row{display:flex;justify-content:space-between}
 .tile{position:relative;width:256px;height:138px;border-radius:var(--r);padding:22px 22px 0}
-.tile svg{font-size:40px;color:var(--t1)}.tile b{position:absolute;left:22px;right:16px;bottom:18px;font:500 23px/28px Inter,sans-serif;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile svg{font-size:40px;color:var(--t1)}.tile{padding:18px 20px 0;height:148px}.tile b{position:absolute;left:22px;right:16px;bottom:18px;font:500 23px/28px Inter,sans-serif;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile.focus{transform:scale(1.05);background:var(--glass-hi)}.tile.focus b{color:var(--t1)}
 .card{position:relative;width:398px;height:224px;border-radius:var(--r);background-color:rgba(255,255,255,.04);background-size:cover;background-position:center;overflow:hidden;border:1px solid var(--line)}
 .card.ph{display:flex;flex-direction:column;justify-content:flex-end;padding:24px;background-image:var(--glass)}
@@ -59,7 +59,7 @@ h4.grp{font:500 24px/30px Inter,sans-serif;color:var(--t2);margin:10px 0 16px}
 .dur{position:absolute;right:12px;bottom:14px;padding:2px 10px;border-radius:8px;background:rgba(8,9,11,.75);font:500 19px/28px Inter,sans-serif}
 .noimg{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;color:var(--t3)}
 .grid{display:grid;padding-bottom:40px}.g6{grid-template-columns:repeat(6,258px);gap:24px 24.4px}.g4{grid-template-columns:repeat(4,398px);gap:30px 26px}.g3{grid-template-columns:repeat(3,540px);gap:20px 25px}.g2{grid-template-columns:repeat(2,822px);gap:16px 26px}
-.app{height:146px;border-radius:var(--r);padding:22px 22px 0;position:relative}
+.app{height:150px;border-radius:var(--r);padding:18px 20px 0;position:relative}
 .app svg{font-size:40px}.app b{position:absolute;left:22px;right:16px;bottom:18px;font:500 23px/28px Inter,sans-serif;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app i{position:absolute;right:18px;top:20px;font:400 18px Inter,sans-serif;color:var(--t3);font-style:normal}
 .app.focus{transform:scale(1.05);background:var(--glass-hi)}.app.focus b{color:var(--t1)}
@@ -94,3 +94,89 @@ h4.grp{font:500 24px/30px Inter,sans-serif;color:var(--t2);margin:10px 0 16px}
 #saver{position:absolute;inset:0;background:#050506 url(img/bg.jpg) center/cover}
 #saver:before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.55)}
 #saverclock{position:absolute;left:120px;top:640px;color:#d9dce1}#saverclock b{display:block;font:200 150px/160px Inter,sans-serif;letter-spacing:-.02em}#saverclock i{font:400 34px Inter,sans-serif;color:#8d939c;font-style:normal}
+
+/* ---------------------------------------------------------------- живые эффекты
+   Всё разовое: анимации идут только при смене фокуса, раздела или окна, в покое ничего не перерисовывается. */
+.ico{display:grid;place-items:center;width:62px;height:62px;border-radius:19px;background:linear-gradient(150deg,var(--c1),var(--c2));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.18),0 6px 14px -6px rgba(0,0,0,.6)}
+.ico svg{font-size:34px!important;color:#fff!important;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+.set em{background:linear-gradient(150deg,var(--c1),var(--c2))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);border-radius:20px!important}
+.set em svg{color:#fff}
+
+/* фокус: подъём, цветное свечение своего оттенка и один пробег блика */
+.tile,.app,.set,.li{overflow:hidden}
+.tile.focus,.app.focus,.set.focus{transform:scale(1.08);box-shadow:0 26px 54px -18px color-mix(in srgb,var(--c1) 75%,transparent),0 0 0 2px rgba(255,255,255,.9)}
+.set.focus{transform:scale(1.03)}
+.li.focus{box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+.vid.focus .card{box-shadow:0 26px 60px -20px rgba(0,0,0,.9),0 0 0 3px rgba(255,255,255,.9)}
+.f{transition:transform .26s cubic-bezier(.2,.9,.3,1.25),background-color .2s,border-color .2s,box-shadow .2s}
+.tile.focus::after,.app.focus::after,.set.focus::after,.vid.focus .card::after,.btn.focus::after,.li.focus::after{content:'';position:absolute;top:-10%;bottom:-10%;left:0;width:55%;pointer-events:none;
+ background:linear-gradient(105deg,transparent 20%,rgba(255,255,255,.22) 50%,transparent 80%);transform:translateX(-130%) skewX(-12deg);animation:sweep .8s .06s cubic-bezier(.3,.6,.2,1) forwards}
+.btn{position:relative;overflow:hidden}
+@keyframes sweep{to{transform:translateX(260%) skewX(-12deg)}}
+.tile.focus .ico,.app.focus .ico{animation:bob .42s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes bob{40%{transform:translateY(-5px) scale(1.06)}}
+.press{animation:press .2s ease-out}
+@keyframes press{45%{transform:scale(.94)}}
+.tab,.sb,.round,.chip{transition:background-color .2s,color .2s,transform .22s cubic-bezier(.2,.9,.3,1.3)}
+.tab.focus,.chip.focus,.round.focus{transform:scale(1.06)}
+.sb span{transform:translateX(-12px);transition:opacity .18s,transform .24s cubic-bezier(.2,.9,.3,1.2)}.sb.focus span{transform:none}
+
+/* подсветка главного экрана: цвет зависит от времени суток, меняется плавно */
+#hero .hi,#hero .big,#hero .date{position:relative}
+.amb{position:absolute!important;inset:0;pointer-events:none;transition:opacity 2s}
+.amb:before,.amb:after{content:'';position:absolute;border-radius:50%;transition:background 3s}
+.amb:before{width:900px;height:900px;right:-260px;top:-520px}
+.amb:after{width:760px;height:760px;right:380px;top:-300px}
+.morning:before{background:radial-gradient(closest-side,rgba(255,170,90,.42),transparent)}.morning:after{background:radial-gradient(closest-side,rgba(255,110,140,.2),transparent)}
+.day:before{background:radial-gradient(closest-side,rgba(90,170,255,.4),transparent)}.day:after{background:radial-gradient(closest-side,rgba(60,220,200,.17),transparent)}
+.evening:before{background:radial-gradient(closest-side,rgba(150,110,255,.44),transparent)}.evening:after{background:radial-gradient(closest-side,rgba(255,100,160,.2),transparent)}
+.night:before{background:radial-gradient(closest-side,rgba(80,120,240,.42),transparent)}.night:after{background:radial-gradient(closest-side,rgba(130,85,220,.26),transparent)}
+
+/* переход между разделами */
+#page.enter{animation:pagein .42s cubic-bezier(.2,.8,.2,1)}
+@keyframes pagein{from{opacity:0;transform:translateX(46px)}}
+#page.enter .f{animation:rise .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.03s + var(--i,0) * .028s)}
+
+/* запуск: полосы логотипа въезжают, затем всё поднимается по очереди */
+.intro #logo path{animation:barin .8s cubic-bezier(.2,.8,.2,1) both}
+.intro #logo path:nth-child(2){animation-delay:.09s}.intro #logo path:nth-child(3){animation-delay:.18s}
+@keyframes barin{from{opacity:0;transform:translateX(-46px)}}
+.intro #brand{animation:fadeR .7s .3s both}.intro #side{animation:fadeR .7s .45s both}
+.intro #tabs,.intro #stat{animation:fadeD .7s .35s both}
+.intro #hero{animation:rise .9s .5s cubic-bezier(.2,.8,.2,1) both}
+.intro #page h2{animation:fadeD .6s .7s both}
+.intro #page .row>.f{animation:rise .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.75s + var(--i,0) * .06s)}
+.intro #page .row>.card,.intro #page .row>.vid{animation:rise .7s 1.05s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fadeR{from{opacity:0;transform:translateX(-24px)}}
+@keyframes fadeD{from{opacity:0;transform:translateY(-16px)}}
+@keyframes rise{from{opacity:0;transform:translateY(34px)}}
+
+/* окна, подсказки, громкость */
+.shade.pop{animation:fade .25s ease-out}
+.shade.pop .dlg{animation:pop .36s cubic-bezier(.2,.9,.3,1.25)}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:scale(.9) translateY(20px)}}
+#toast.in{animation:toast .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes toast{from{opacity:0;transform:translate(-50%,40px) scale(.96)}}
+#volume.in{animation:rise .35s cubic-bezier(.2,.9,.3,1.2)}
+#volume .prog i{transition:width .18s ease-out}
+#osk:not([hidden]){animation:rise .3s cubic-bezier(.2,.8,.2,1)}
+
+/* заставка «Атмосфера»: мягкие цветные пятна сменяют друг друга раз в минуту */
+.aur{position:absolute;inset:0;opacity:0;transition:opacity 6s ease-in-out}
+.a0{background:radial-gradient(60% 70% at 20% 30%,rgba(120,90,255,.34),transparent 70%),radial-gradient(50% 60% at 85% 75%,rgba(255,110,160,.2),transparent 70%)}
+.a1{background:radial-gradient(60% 70% at 75% 25%,rgba(70,160,255,.3),transparent 70%),radial-gradient(55% 60% at 20% 80%,rgba(50,220,190,.18),transparent 70%)}
+.a2{background:radial-gradient(60% 70% at 30% 70%,rgba(255,160,80,.26),transparent 70%),radial-gradient(50% 60% at 80% 20%,rgba(255,90,120,.18),transparent 70%)}
+.a3{background:radial-gradient(60% 70% at 60% 40%,rgba(90,110,255,.3),transparent 70%),radial-gradient(50% 60% at 15% 20%,rgba(150,80,220,.2),transparent 70%)}
+.a4{background:radial-gradient(60% 70% at 40% 30%,rgba(40,200,160,.24),transparent 70%),radial-gradient(50% 60% at 85% 80%,rgba(80,140,255,.22),transparent 70%)}
+#saverclock{z-index:1}
+.card.ph .ico{position:absolute;left:24px;top:24px}.card.ph .ico svg{position:static}
+.vid.focus .card,.card.focus{box-shadow:0 26px 60px -20px color-mix(in srgb,var(--c1,#000) 70%,transparent),0 0 0 3px rgba(255,255,255,.9)}
+.card.focus::after{content:'';position:absolute;top:-10%;bottom:-10%;left:0;width:55%;pointer-events:none;background:linear-gradient(105deg,transparent 20%,rgba(255,255,255,.2) 50%,transparent 80%);transform:translateX(-130%) skewX(-12deg);animation:sweep .8s .06s cubic-bezier(.3,.6,.2,1) forwards}#saverclock.in{animation:fade 1.6s ease-out}
+
+/* слабая графика: без блика, свечения и вступления */
+.lite .f::after,.lite .card::after{display:none!important}
+.lite .tile.focus,.lite .app.focus,.lite .set.focus{box-shadow:0 0 0 2px rgba(255,255,255,.9)}
+.lite.intro *,.lite #page.enter,.lite #page.enter .f{animation:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}

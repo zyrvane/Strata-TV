@@ -55,7 +55,7 @@ class Shell(Gtk.Application):
         ucm = WebKit.UserContentManager()
         ucm.register_script_message_handler('strata', None)
         ucm.connect('script-message-received::strata', self.on_message)
-        st = WebKit.Settings(allow_file_access_from_file_urls=True, enable_developer_extras=False,
+        st = WebKit.Settings(allow_file_access_from_file_urls=True, enable_developer_extras=False, media_playback_requires_user_gesture=False, enable_webaudio=True,
                              enable_write_console_messages_to_stdout=True, enable_page_cache=False)
         self.tune(st)
         self.ui = WebKit.WebView(user_content_manager=ucm, settings=st)

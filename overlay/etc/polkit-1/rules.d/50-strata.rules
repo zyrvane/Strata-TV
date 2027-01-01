@@ -1,0 +1,11 @@
+// Strata TV: оболочка работает от пользователя strata без агента паролей,
+// поэтому разрешаем ей управлять сетью, Bluetooth, питанием и временем без запроса.
+polkit.addRule(function (action, subject) {
+    if (subject.user != "strata") return polkit.Result.NOT_HANDLED;
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 ||
+        action.id.indexOf("org.freedesktop.login1.") == 0 ||
+        action.id.indexOf("org.freedesktop.timedate1.") == 0 ||
+        action.id.indexOf("org.bluez.") == 0)
+        return polkit.Result.YES;
+    return polkit.Result.NOT_HANDLED;
+});
